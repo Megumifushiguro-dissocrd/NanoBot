@@ -75,7 +75,7 @@ fun IslandPill(
                 .clip(shape)
                 .background(Color(0xF204070D))
                 .border(1.4.dp, collapsedBrush, shape)
-                .clickable(onTap = onTap)
+                .clickable(onClick = onTap)
                 .animateContentSize()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +101,7 @@ fun IslandPill(
             .clip(shape)
             .background(Color(0xF204070D))
             .border(1.4.dp, NanoGlowBrush, shape)
-            .clickable(onTap = onTap)
+            .clickable(onClick = onTap)
             .animateContentSize()
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {

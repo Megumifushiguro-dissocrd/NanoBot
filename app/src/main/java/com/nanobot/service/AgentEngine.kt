@@ -159,7 +159,13 @@ class AgentEngine(private val container: AppContainer) {
             display = display.replace(ASK_OPEN_REGEX, "").trim()
 
             container.chats.addMessage(
-                MessageEntity(convId, "bot", bot.id, bot.name, display)
+                MessageEntity(
+                    conversationId = convId,
+                    senderType = "bot",
+                    senderId = bot.id,
+                    senderName = bot.name,
+                    text = display
+                )
             )
 
             val notificationsOn = container.settings.getBoolean(SettingsRepository.KEY_NOTIFICATIONS, true)

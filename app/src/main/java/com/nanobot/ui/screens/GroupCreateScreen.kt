@@ -2,7 +2,7 @@ package com.nanobot.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.click
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -170,7 +170,7 @@ fun GroupCreateScreen(container: AppContainer, nav: NavHostController) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .click {
+                            .clickable {
                                 checkedBots =
                                     if (checked) checkedBots - bot.id else checkedBots + bot.id
                             }
@@ -321,7 +321,7 @@ fun GroupCreateScreen(container: AppContainer, nav: NavHostController) {
                                 color = NanoTextDim,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .click {
+                                    .clickable {
                                         pendingUsernames = pendingUsernames - handle
                                     }
                                     .padding(horizontal = 8.dp, vertical = 2.dp)

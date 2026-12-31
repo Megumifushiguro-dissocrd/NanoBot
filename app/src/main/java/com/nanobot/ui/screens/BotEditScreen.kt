@@ -5,7 +5,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.click
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -264,7 +264,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.Person,
+                        imageVector = Icons.Filled.Person,
                         contentDescription = null,
                         tint = NanoTextDim,
                         modifier = Modifier.size(36.dp)
@@ -355,7 +355,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     .clip(RoundedCornerShape(12.dp))
                     .background(NanoSurface)
                     .border(1.dp, NanoBorder, RoundedCornerShape(12.dp))
-                    .click { showModelDialog = true }
+                    .clickable { showModelDialog = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -375,7 +375,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.KeyboardArrowRight,
+                    imageVector = Icons.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = NanoTextDim
                 )
@@ -408,7 +408,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     .clip(RoundedCornerShape(12.dp))
                     .background(NanoSurface)
                     .border(1.dp, NanoBorder, RoundedCornerShape(12.dp))
-                    .click { showKeyDialog = true }
+                    .clickable { showKeyDialog = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -422,7 +422,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                             color = NanoText
                         )
                         Text(
-                            text = "${key.providerKind} · ••••${key.apiKey.takeRight(4)}",
+                            text = "${key.providerKind} · ••••${key.apiKey.takeLast(4)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = NanoTextDim
                         )
@@ -435,7 +435,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     }
                 }
                 Icon(
-                    imageVector = Icons.Default.KeyboardArrowRight,
+                    imageVector = Icons.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = NanoTextDim
                 )
@@ -500,7 +500,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .click {
+                                .clickable {
                                     providerKind = p.kind
                                     model = p.name
                                     showModelDialog = false
@@ -574,7 +574,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .click {
+                                .clickable {
                                     selectedKey = key
                                     val bot = existing
                                     if (bot != null) {
@@ -615,7 +615,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                                     color = NanoText
                                 )
                                 Text(
-                                    text = "${key.providerKind} · ••••${key.apiKey.takeRight(4)}",
+                                    text = "${key.providerKind} · ••••${key.apiKey.takeLast(4)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = NanoTextDim
                                 )
@@ -735,6 +735,7 @@ private fun PermissionRow(
     }
 }
 
+@Composable
 private fun nanoFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = NanoPrimary,
     unfocusedBorderColor = NanoBorder,

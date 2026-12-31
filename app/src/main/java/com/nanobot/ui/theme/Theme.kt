@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -52,6 +51,3 @@ fun NanoBotTheme(
     )
 }
 
-// Keep the linter happy about unused import in some configs.
-@Suppress("unused")
-private val luminanceCheck = Color.LightGray.luminance()

@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import com.nanobot.AppContainer
 import com.nanobot.data.UserEntity
 import com.nanobot.ui.Routes
+import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoBorder
 import com.nanobot.ui.theme.NanoBackgroundBrush
 import com.nanobot.ui.theme.NanoDanger

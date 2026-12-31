@@ -2,6 +2,8 @@ package com.nanobot.ai
 
 import android.os.Environment
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A model file discovered on the device. */
 data class FoundModel(
@@ -18,12 +20,9 @@ data class FoundModel(
  */
 class ModelScanner {
 
-    suspend fun scan(): List<FoundModel> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun scan(): List<FoundModel> = withContext(Dispatchers.IO) {
         val results = LinkedHashMap<String, FoundModel>()
-        val roots = listOfNotNull(
-            environmentExternalStorage(),
-            *commonPublicDirs()
-        )
+        val roots: List<File> = listOfNotNull(environmentExternalStorage()) + commonPublicDirs()
         roots.forEach { root -> walk(root, 0, results) }
         results.values.sortedByDescending { it.sizeBytes }
     }
@@ -31,24 +30,17 @@ class ModelScanner {
     private fun environmentExternalStorage(): File? =
         Environment.getExternalStorageDirectory()?.takeIf { it.isDirectory }
 
-    private fun commonPublicDirs(): Array<File> = arrayOf(
-        Environment.DIRECTORY_DOWNLOADS,
-        Environment.DIRECTORY_DOCUMENTS,
-        "Models",
-        "models"
-    ).mapNotNull { name ->
-        runCatching {
-            File(
-                Environment.getExternalStoragePublicDirectory(
-                    when (name) {
-                        Environment.DIRECTORY_DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
-                        Environment.DIRECTORY_DOCUMENTS -> Environment.DIRECTORY_DOCUMENTS
-                        else -> name
-                    }
-                )
-            ).takeIf { it.isDirectory }
-        }.getOrNull()
-    }.toTypedArray()
+    private fun commonPublicDirs(): List<File> {
+        val names = listOf(
+            Environment.DIRECTORY_DOWNLOADS,
+            Environment.DIRECTORY_DOCUMENTS,
+            "Models",
+            "models"
+        )
+        return names.mapNotNull { name ->
+            runCatching { Environment.getExternalStoragePublicDirectory(name) }.getOrNull()
+        }.filter { it.isDirectory }
+    }
 
     private fun walk(dir: File, depth: Int, out: LinkedHashMap<String, FoundModel>) {
         if (depth > 4) return

@@ -2,7 +2,7 @@ package com.nanobot.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.click
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -198,7 +198,7 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
             containerColor = NanoPrimary,
             contentColor = NanoBackground
         ) {
-            Icon(imageVector = Icons.Default.Add, contentDescription = "New bot")
+            Icon(imageVector = Icons.Filled.Add, contentDescription = "New bot")
         }
     }
 }
@@ -207,21 +207,24 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
 
 @Composable
 private fun BotCard(bot: BotEntity, onClick: () -> Unit) {
+    val uri = bot.avatarUri
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(80.dp)
-            .click(onClick = onClick)
+            .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(if (bot.avatarUri != null) NanoSurfaceHigh else NanoGlowBrush)
+                .then(
+                    if (uri != null) Modifier.background(NanoSurfaceHigh)
+                    else Modifier.background(NanoGlowBrush)
+                )
                 .border(1.dp, NanoBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            val uri = bot.avatarUri
             if (uri != null) {
                 AsyncImage(
                     model = uri,
@@ -255,7 +258,7 @@ private fun AddBotCard(onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(80.dp)
-            .click(onClick = onClick)
+            .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -266,7 +269,7 @@ private fun AddBotCard(onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = Icons.Filled.Add,
                 contentDescription = "New bot",
                 tint = NanoPrimaryGlow
             )
@@ -288,7 +291,7 @@ private fun ConversationCard(conv: ConversationEntity, onClick: () -> Unit) {
             .clip(RoundedCornerShape(16.dp))
             .background(NanoSurface)
             .border(1.dp, NanoBorder, RoundedCornerShape(16.dp))
-            .click(onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

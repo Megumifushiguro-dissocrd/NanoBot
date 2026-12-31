@@ -6,7 +6,6 @@ import com.nanobot.data.GroupDao
 import com.nanobot.data.GroupEntity
 import com.nanobot.data.GroupMemberDao
 import com.nanobot.data.GroupMemberEntity
-import com.nanobot.data.UserDao
 import com.nanobot.data.NanoDatabase
 import com.nanobot.data.UserDao
 import com.nanobot.data.UserEntity
@@ -33,7 +32,7 @@ class GroupRepository(db: NanoDatabase) {
 
     suspend fun addBot(groupId: Long, botId: Long) {
         if (memberDao.countMember(groupId, "bot", botId) == 0) {
-            memberDao.insert(GroupMemberEntity(groupId, "bot", botId))
+            memberDao.insert(GroupMemberEntity(groupId = groupId, memberType = "bot", memberId = botId))
         }
     }
 
@@ -42,7 +41,7 @@ class GroupRepository(db: NanoDatabase) {
         val user = userDao.getByUsername(username.trim())
             ?: return Result.failure(Exception("No user named \"$username\" on this device."))
         if (memberDao.countMember(groupId, "user", user.id) == 0) {
-            memberDao.insert(GroupMemberEntity(groupId, "user", user.id))
+            memberDao.insert(GroupMemberEntity(groupId = groupId, memberType = "user", memberId = user.id))
         }
         return Result.success(user)
     }

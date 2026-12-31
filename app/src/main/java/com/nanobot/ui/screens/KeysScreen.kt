@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.nanobot.AppContainer
 import com.nanobot.data.ApiKeyEntity
+import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoBackgroundBrush
 import com.nanobot.ui.theme.NanoBorder
 import com.nanobot.ui.theme.NanoDanger

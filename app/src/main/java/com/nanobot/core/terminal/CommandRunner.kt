@@ -71,7 +71,7 @@ object CommandRunner {
     fun termuxRunCommand(context: Context, command: String): Boolean {
         if (!termuxInstalled(context)) return false
         val intent = Intent("com.termux.RUN_COMMAND").apply {
-            `setClass`(Intent().setClassName("com.termux", "com.termux.app.RunCommandService"))
+            setClassName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
             putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", command))
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
