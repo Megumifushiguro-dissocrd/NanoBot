@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nano Bot</string>
+    <string name="island_channel_name">Dynamic Island</string>
+    <string name="agent_channel_name">Agent Tasks</string>
+</resources>
