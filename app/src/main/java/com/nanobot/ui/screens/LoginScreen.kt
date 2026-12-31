@@ -1,5 +1,13 @@
 package com.nanobot.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +32,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +40,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,13 +49,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.nanobot.AppContainer
 import com.nanobot.data.UserEntity
 import com.nanobot.ui.Routes
+import com.nanobot.ui.anim.glowPulseAlpha
+import com.nanobot.ui.anim.nanoShimmerBrush
 import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoBorder
-import com.nanobot.ui.theme.NanoBackgroundBrush
 import com.nanobot.ui.theme.NanoDanger
 import com.nanobot.ui.theme.NanoGlowBrush
 import com.nanobot.ui.theme.NanoPrimary
@@ -53,10 +66,37 @@ import com.nanobot.ui.theme.NanoSurfaceHigh
 import com.nanobot.ui.theme.NanoText
 import com.nanobot.ui.theme.NanoTextDim
 
-/** Glowing "Nano Bot" hero shown at the top of the auth screens. */
+/**
+ * Animated "Nano Bot" hero shown at the top of the auth screens:
+ * the logo floats gently and scales in on first composition, and the glow
+ * line underneath pulses.
+ */
 @Composable
 internal fun NanoWordmark() {
+    val floatTransition = rememberInfiniteTransition(label = "float")
+    val floatY by floatTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
+        label = "floatY"
+    )
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(650)) + scaleIn(tween(650), initialScale = 0.6f)
+        ) {
+            AsyncImage(
+                model = "file:///android_asset/logo.png",
+                contentDescription = "Nano Bot logo",
+                modifier = Modifier
+                    .size(92.dp)
+                    .graphicsLayer { translationY = floatY }
+            )
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
             text = "Nano Bot",
             fontSize = 30.sp,
@@ -67,16 +107,15 @@ internal fun NanoWordmark() {
         Box(
             modifier = Modifier
                 .size(width = 72.dp, height = 4.dp)
+                .alpha(glowPulseAlpha())
                 .background(NanoGlowBrush, RoundedCornerShape(2.dp))
         )
     }
 }
 
-/** Routes a freshly signed-in user to the right next screen. */
+/** Routes a freshly signed-in user to the right next screen (no OTP anymore). */
 internal fun routeAfterAuth(user: UserEntity, nav: NavHostController) {
-    if (!user.verified) {
-        nav.navigate(Routes.verify(user.id))
-    } else if (user.orgName.isBlank()) {
+    if (user.orgName.isBlank()) {
         nav.navigate(Routes.ORG)
     } else {
         nav.navigate(Routes.HOME) { popUpTo(Routes.LOGIN) { inclusive = true } }
@@ -102,7 +141,7 @@ fun LoginScreen(container: AppContainer, nav: NavHostController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NanoBackgroundBrush),
+            .background(nanoShimmerBrush()),
         contentAlignment = Alignment.Center
     ) {
         Column(

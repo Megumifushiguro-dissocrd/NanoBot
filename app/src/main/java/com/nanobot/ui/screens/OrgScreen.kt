@@ -33,8 +33,8 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import com.nanobot.AppContainer
 import com.nanobot.ui.Routes
+import com.nanobot.ui.anim.nanoShimmerBrush
 import com.nanobot.ui.theme.NanoBackground
-import com.nanobot.ui.theme.NanoBackgroundBrush
 import com.nanobot.ui.theme.NanoBorder
 import com.nanobot.ui.theme.NanoDanger
 import com.nanobot.ui.theme.NanoPrimary
@@ -54,7 +54,7 @@ fun OrgScreen(container: AppContainer, nav: NavHostController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NanoBackgroundBrush),
+            .background(nanoShimmerBrush()),
         contentAlignment = Alignment.Center
     ) {
         Column(

@@ -31,7 +31,6 @@ import com.nanobot.ui.screens.ProvidersScreen
 import com.nanobot.ui.screens.SettingsScreen
 import com.nanobot.ui.screens.SignupScreen
 import com.nanobot.ui.screens.TerminalScreen
-import com.nanobot.ui.screens.VerifyScreen
 import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoPrimary
 
@@ -68,12 +67,6 @@ fun NavHostSetup(container: AppContainer, openConversation: MutableState<String?
     NavHost(navController = nav, startDestination = dest) {
         composable(Routes.LOGIN) { LoginScreen(container, nav) }
         composable(Routes.SIGNUP) { SignupScreen(container, nav) }
-        composable(
-            route = Routes.VERIFY,
-            arguments = listOf(navArgument("userId") { type = NavType.LongType })
-        ) { entry ->
-            VerifyScreen(container, nav, entry.arguments?.getLong("userId") ?: 0L)
-        }
         composable(Routes.ORG) { OrgScreen(container, nav) }
         composable(Routes.HOME) { HomeScreen(container, nav) }
         composable(

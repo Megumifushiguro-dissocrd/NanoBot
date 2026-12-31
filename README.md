@@ -16,10 +16,8 @@ Theme: black + blue = dark blue. Includes a **Dynamic Island** style overlay.
 
 ### Onboarding (all on-device)
 - **Sign up** with email + password + username, or **sign in with Google**
-- **8-digit verification code** — wrong code pops a **red warning dialog**.
-  Because Nano Bot has no cloud, there is no email server: the code is
-  generated and shown on the verify screen instead of being emailed (see
-  "Honest notes" below for making it a real email flow).
+- **No OTP, no email server** — the account is created instantly on-device
+  and you go straight to the next step
 - Name your **organization** (e.g. `Neo`)
 - After setup, **Nano** — your personal agent — sends you the first DM:
   *"Hi! I am your personal agent…"*
@@ -140,13 +138,22 @@ Output: `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`,
 Or just open the folder in Android Studio and press **Run** on a device /
 emulator (x86_64 emulators work with the x86_64 split).
 
+## 🖼 Logo & animations
+
+- Brand logo: **`img/logo.png`** (source of truth) → bundled as
+  `app/src/main/assets/logo.png` → shown on the auth screens with a
+  scale-in + floating animation. Replace both files (same filenames) to
+  rebrand — see `img/README.md`.
+- Animations: breathing dark-blue gradient background on the auth screens,
+  pulsing glow line under the wordmark, floating logo, animated Dynamic
+  Island pill (pulse + content-size springs).
+
 ## 🔑 Honest notes (cloud-free by design)
 
-1. **Email verification codes** — sending real email requires a mail server.
-   Since Nano Bot is cloud-free, the 8-digit code is generated and displayed
-   on the device's verify screen (the red wrong-code warning still applies).
-   To wire real email: add any SMTP library and replace the code hand-off in
-   `AuthRepository` — nothing else changes.
+1. **No OTP / email codes** — real email verification needs a mail server and
+   Nano Bot is cloud-free, so the code step was removed entirely: signup goes
+   straight into the app. Want email codes later? Add an SMTP library and an
+   email step between signup and the org screen — nothing else changes.
 2. **Google sign-in** — the built-in flow creates a local Google-style
    account on-device. For real Google OAuth: add the Credential Manager
    library + your OAuth client ID, and swap `AuthRepository.loginWithGoogle`
@@ -183,4 +190,4 @@ emulator (x86_64 emulators work with the x86_64 split).
 
 ---
 
-**Nano Bot 1.0** — built to run entirely on your device. MIT licensed.
+**Nano Bot 1.1** — built to run entirely on your device. MIT licensed.

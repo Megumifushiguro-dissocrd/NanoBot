@@ -7,18 +7,14 @@ import com.nanobot.data.BotEntity
 import com.nanobot.data.SettingDao
 import com.nanobot.data.UserDao
 import com.nanobot.data.UserEntity
-import java.util.concurrent.ConcurrentHashMap
-
-/** Raised when the user types the wrong 8-digit code. UI shows a red warning popup. */
-class WrongCodeException : Exception("That code is not correct. Try again.")
 
 /**
  * Local-first authentication.
  *
- * Nano Bot has no cloud: passwords are PBKDF2-hashed on this device and the
- * 8-digit verification code is generated + shown right here instead of being
- * emailed (sending email would require a server). "Sign in with Google" is a
- * local shortcut unless the user configures real OAuth credentials.
+ * Nano Bot has no cloud: passwords are PBKDF2-hashed on this device and
+ * accounts are created instantly — no OTP, no email server. "Sign in with
+ * Google" is a local shortcut unless the user configures real OAuth
+ * credentials (see README).
  */
 class AuthRepository(
     private val context: Context,
@@ -26,9 +22,6 @@ class AuthRepository(
     private val botDao: BotDao,
     private val settingDao: SettingDao
 ) {
-
-    /** userId -> pending 8-digit code. In-memory on purpose. */
-    private val pendingCodes = ConcurrentHashMap<Long, String>()
 
     // ---------------------------------------------------------------- signup
 
@@ -53,33 +46,8 @@ class AuthRepository(
             )
         )
         val user = userDao.getById(id) ?: return Result.failure(Exception("Signup failed."))
-        pendingCodes[id] = Security.generateEightDigitCode()
+        setCurrentUser(user.id)
         return Result.success(user)
-    }
-
-    /** The code shown on the verify screen (device-only auth, no email involved). */
-    fun peekCode(userId: Long): String? = pendingCodes[userId]
-
-    suspend fun resendCode(userId: Long): String {
-        val code = Security.generateEightDigitCode()
-        pendingCodes[userId] = code
-        return code
-    }
-
-    // ------------------------------------------------------------- verification
-
-    suspend fun verifyCode(userId: Long, input: String): Result<UserEntity> {
-        val user = userDao.getById(userId) ?: return Result.failure(Exception("Account not found."))
-        val expected = pendingCodes[userId]
-            ?: pendingCodes.also { it[userId] = Security.generateEightDigitCode() }[userId]!!
-        if (input.trim() != expected) {
-            return Result.failure(WrongCodeException())
-        }
-        pendingCodes.remove(userId)
-        val verified = user.copy(verified = true)
-        userDao.update(verified)
-        setCurrentUser(verified.id)
-        return Result.success(verified)
     }
 
     // ------------------------------------------------------------------- login
@@ -92,10 +60,6 @@ class AuthRepository(
         val salt = user.salt
         if (hash == null || salt == null || !Security.verifyPassword(password, salt, hash)) {
             return Result.failure(Exception("Wrong password."))
-        }
-        if (!user.verified) {
-            pendingCodes[user.id] = Security.generateEightDigitCode()
-            return Result.success(user) // UI routes to verify screen
         }
         setCurrentUser(user.id)
         return Result.success(user)
