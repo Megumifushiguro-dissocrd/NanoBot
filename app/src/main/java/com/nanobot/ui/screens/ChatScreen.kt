@@ -2,6 +2,8 @@ package com.nanobot.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,16 +38,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,8 +65,10 @@ import com.nanobot.data.BotEntity
 import com.nanobot.data.MessageEntity
 import com.nanobot.data.UserEntity
 import com.nanobot.ui.Routes
+import com.nanobot.ui.markdown.NanoMarkdownText
 import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoBorder
+import com.nanobot.ui.theme.NanoDanger
 import com.nanobot.ui.theme.NanoGlowBrush
 import com.nanobot.ui.theme.NanoPrimary
 import com.nanobot.ui.theme.NanoPrimaryDark
@@ -68,14 +80,17 @@ import com.nanobot.ui.theme.NanoTextDim
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /**
  * One conversation: a DM with a single bot ("dm:<botId>") or a group
  * ("group:<groupId>"). The engine persists + answers messages in the
- * background, this screen just renders the flow.
+ * background, this screen renders the flow with markdown, a typing indicator,
+ * in-chat search and message management.
  */
 @Composable
 fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) {
+    val scope = rememberCoroutineScope()
     var user by remember { mutableStateOf<UserEntity?>(null) }
     var title by remember { mutableStateOf(convId) }
     var subtitle by remember { mutableStateOf<String?>(null) }
@@ -83,6 +98,10 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
     var dmBot by remember { mutableStateOf<BotEntity?>(null) }
     var groupBots by remember { mutableStateOf<List<BotEntity>>(emptyList()) }
     var text by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var showClearDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(convId) {
         val u = container.auth.currentUser()
@@ -108,10 +127,21 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
     }
 
     val messages by container.chats.messagesFlow(convId).collectAsState(initial = emptyList())
+    val workingMap by container.engine.working.collectAsState()
+    val busy = (workingMap[convId] ?: 0) > 0
+
+    val shownMessages = remember(messages, query) {
+        val q = query.trim()
+        if (q.isEmpty()) messages
+        else messages.filter {
+            it.text.contains(q, ignoreCase = true) ||
+                it.senderName.contains(q, ignoreCase = true)
+        }
+    }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(messages.size, busy) {
+        if (shownMessages.isNotEmpty()) listState.animateScrollToItem(shownMessages.lastIndex)
     }
 
     fun send() {
@@ -142,7 +172,15 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
                     tint = NanoText
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (dmBot != null) {
+                            Modifier.clickable { dmBot?.let { nav.navigate(Routes.botEdit(it.id)) } }
+                        } else Modifier
+                    )
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -160,24 +198,106 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
                     )
                 }
             }
+            IconButton(onClick = {
+                searchOpen = !searchOpen
+                if (!searchOpen) query = ""
+            }) {
+                Icon(
+                    imageVector = if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchOpen) "Close search" else "Search chat",
+                    tint = NanoPrimaryGlow
+                )
+            }
+            if (messages.isNotEmpty()) {
+                IconButton(onClick = { showClearDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "Clear chat",
+                        tint = NanoTextDim
+                    )
+                }
+            }
+        }
+
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search this chat", color = NanoTextDim) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NanoPrimary,
+                    unfocusedBorderColor = NanoBorder,
+                    focusedTextColor = NanoText,
+                    unfocusedTextColor = NanoText,
+                    cursorColor = NanoPrimary,
+                    focusedContainerColor = NanoSurfaceHigh,
+                    unfocusedContainerColor = NanoSurfaceHigh
+                )
+            )
         }
 
         // ------------------------------------------------------------ messages
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(messages, key = { it.id }) { msg ->
-                MessageRow(
-                    msg = msg,
-                    isGroup = isGroup,
-                    dmBot = dmBot,
-                    groupBots = groupBots
+        if (shownMessages.isEmpty() && !busy) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (query.isNotBlank()) "No messages match \"$query\"."
+                    else "Say hi to get started.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NanoTextDim
                 )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(shownMessages, key = { it.id }) { msg ->
+                    MessageRow(
+                        msg = msg,
+                        isGroup = isGroup,
+                        dmBot = dmBot,
+                        groupBots = groupBots,
+                        onLongPress = { selectedMessage = msg }
+                    )
+                }
+                if (busy) {
+                    item(key = "typing-indicator") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = NanoPrimaryGlow,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isGroup) "Bots are thinking…"
+                                else "${dmBot?.name ?: "Bot"} is thinking…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NanoTextDim
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -213,8 +333,8 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
                     focusedContainerColor = NanoSurfaceHigh,
                     unfocusedContainerColor = NanoSurfaceHigh
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { send() }),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
                 maxLines = 4
             )
             Spacer(Modifier.width(8.dp))
@@ -227,6 +347,68 @@ fun ChatScreen(container: AppContainer, nav: NavHostController, convId: String) 
             }
         }
     }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            containerColor = NanoSurface,
+            title = { Text("Clear this chat?", color = NanoText) },
+            text = {
+                Text(
+                    "All messages in \"$title\" will be deleted from this device. The " +
+                        "conversation itself stays in your chat list.",
+                    color = NanoTextDim
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearDialog = false
+                    scope.launch { container.chats.clearMessages(convId) }
+                }) {
+                    Text("Clear", color = NanoDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("Cancel", color = NanoTextDim)
+                }
+            }
+        )
+    }
+
+    selectedMessage?.let { target ->
+        AlertDialog(
+            onDismissRequest = { selectedMessage = null },
+            containerColor = NanoSurface,
+            title = {
+                Text(
+                    "Message from ${target.senderName}",
+                    color = NanoText,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Text(
+                    target.text.take(400),
+                    color = NanoTextDim,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedMessage = null
+                    scope.launch { container.chats.deleteMessage(target.id) }
+                }) {
+                    Text("Delete message", color = NanoDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedMessage = null }) {
+                    Text("Cancel", color = NanoTextDim)
+                }
+            }
+        )
+    }
 }
 
 // ----------------------------------------------------------------------- pieces
@@ -236,12 +418,19 @@ private fun MessageRow(
     msg: MessageEntity,
     isGroup: Boolean,
     dmBot: BotEntity?,
-    groupBots: List<BotEntity>
+    groupBots: List<BotEntity>,
+    onLongPress: () -> Unit
 ) {
+    val pressModifier = Modifier.pointerInput(msg.id) {
+        detectTapGestures(onLongPress = { onLongPress() })
+    }
+
     when (msg.senderType) {
         "user" -> {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(pressModifier),
                 horizontalArrangement = Arrangement.End
             ) {
                 Column(
@@ -284,7 +473,9 @@ private fun MessageRow(
                 dmBot?.takeIf { it.id == msg.senderId }
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(pressModifier),
                 verticalAlignment = Alignment.Top
             ) {
                 if (bot != null) {
@@ -308,9 +499,8 @@ private fun MessageRow(
                             .border(1.dp, NanoBorder, RoundedCornerShape(18.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Text(
+                        NanoMarkdownText(
                             text = msg.text,
-                            style = MaterialTheme.typography.bodyMedium,
                             color = NanoText
                         )
                     }
@@ -326,7 +516,9 @@ private fun MessageRow(
 
         else -> {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(pressModifier),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

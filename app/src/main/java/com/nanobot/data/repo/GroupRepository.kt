@@ -18,7 +18,7 @@ data class GroupRoster(
     val users: List<UserEntity>
 )
 
-class GroupRepository(db: NanoDatabase) {
+class GroupRepository(private val db: NanoDatabase) {
 
     private val groupDao: GroupDao = db.groupDao()
     private val memberDao: GroupMemberDao = db.groupMemberDao()
@@ -34,6 +34,14 @@ class GroupRepository(db: NanoDatabase) {
         if (memberDao.countMember(groupId, "bot", botId) == 0) {
             memberDao.insert(GroupMemberEntity(groupId = groupId, memberType = "bot", memberId = botId))
         }
+    }
+
+    suspend fun removeBot(groupId: Long, botId: Long) {
+        memberDao.deleteMember(groupId, "bot", botId)
+    }
+
+    suspend fun removeUser(groupId: Long, userId: Long) {
+        memberDao.deleteMember(groupId, "user", userId)
     }
 
     /** Add another user to the group by their Nano Bot username (on-device directory). */
@@ -61,8 +69,12 @@ class GroupRepository(db: NanoDatabase) {
             .filter { it.memberType == "bot" }
             .mapNotNull { botDao.getById(it.memberId) }
 
+    /** Delete a group, its members and its chat history. */
     suspend fun delete(groupId: Long) {
         memberDao.deleteForGroup(groupId)
         groupDao.deleteById(groupId)
+        val convId = "group:$groupId"
+        db.messageDao().deleteConversation(convId)
+        db.conversationDao().deleteById(convId)
     }
 }

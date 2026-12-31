@@ -19,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nanobot.AppContainer
+import com.nanobot.ui.screens.BackupScreen
 import com.nanobot.ui.screens.BotEditScreen
 import com.nanobot.ui.screens.ChatScreen
 import com.nanobot.ui.screens.ConnectionsScreen
@@ -31,6 +32,7 @@ import com.nanobot.ui.screens.ProvidersScreen
 import com.nanobot.ui.screens.SettingsScreen
 import com.nanobot.ui.screens.SignupScreen
 import com.nanobot.ui.screens.TerminalScreen
+import com.nanobot.ui.screens.UsageScreen
 import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoPrimary
 
@@ -87,6 +89,8 @@ fun NavHostSetup(container: AppContainer, openConversation: MutableState<String?
         composable(Routes.PROVIDERS) { ProvidersScreen(container, nav) }
         composable(Routes.TERMINAL) { TerminalScreen(container, nav) }
         composable(Routes.CONNECTIONS) { ConnectionsScreen(container, nav) }
+        composable(Routes.USAGE) { UsageScreen(container, nav) }
+        composable(Routes.BACKUP) { BackupScreen(container, nav) }
     }
 
     // Notification taps / island taps land here.

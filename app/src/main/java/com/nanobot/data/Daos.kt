@@ -44,6 +44,13 @@ interface BotDao {
 
     @Query("DELETE FROM bots WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    /** Used when a vault key is deleted so no bot keeps a dangling key id. */
+    @Query("UPDATE bots SET apiKeyId = NULL WHERE apiKeyId = :keyId")
+    suspend fun clearKeyRefs(keyId: Long)
+
+    @Query("SELECT COUNT(*) FROM bots WHERE apiKeyId = :keyId")
+    suspend fun countUsingKey(keyId: Long): Int
 }
 
 @Dao
@@ -56,6 +63,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE conversationId = :convId")
     suspend fun deleteConversation(convId: String)
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }
 
 @Dao
@@ -71,6 +81,9 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("UPDATE conversations SET title = :title WHERE id = :id")
+    suspend fun rename(id: String, title: String)
 }
 
 @Dao
@@ -110,6 +123,21 @@ interface GroupMemberDao {
 
     @Query("DELETE FROM group_members WHERE groupId = :groupId")
     suspend fun deleteForGroup(groupId: Long)
+
+    @Query(
+        "DELETE FROM group_members WHERE groupId = :groupId " +
+            "AND memberType = :memberType AND memberId = :memberId"
+    )
+    suspend fun deleteMember(groupId: Long, memberType: String, memberId: Long)
+
+    /** Remove a bot/user from every group (called when a bot is deleted). */
+    @Query("DELETE FROM group_members WHERE memberType = :memberType AND memberId = :memberId")
+    suspend fun deleteByMember(memberType: String, memberId: Long)
+
+    @Query(
+        "SELECT memberId FROM group_members WHERE memberType = :memberType AND memberId = :memberId"
+    )
+    suspend fun groupIdsForMember(memberType: String, memberId: Long): List<Long>
 }
 
 @Dao
@@ -149,6 +177,24 @@ interface ProviderDao {
 
     @Query("DELETE FROM providers WHERE autoDetected = 1")
     suspend fun clearDetected()
+}
+
+@Dao
+interface UsageDao {
+    @Insert
+    suspend fun insert(record: UsageRecordEntity): Long
+
+    @Query("SELECT * FROM usage_records ORDER BY createdAt DESC LIMIT :limit")
+    fun flowRecent(limit: Int): Flow<List<UsageRecordEntity>>
+
+    @Query("SELECT * FROM usage_records ORDER BY createdAt DESC")
+    fun flowAll(): Flow<List<UsageRecordEntity>>
+
+    @Query("DELETE FROM usage_records")
+    suspend fun clear()
+
+    @Query("DELETE FROM usage_records WHERE keyId = :keyId")
+    suspend fun deleteForKey(keyId: Long)
 }
 
 @Dao

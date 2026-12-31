@@ -27,14 +27,36 @@ Theme: black + blue = dark blue. Includes a **Dynamic Island** style overlay.
   personality/system prompt, permissions
 - Per-bot permissions: **Terminal** (run shell commands), **Network**,
   **Talk to other bots**
-- Every bot gets **its own API key**; if a bot has no key, the app asks you to
-  **pick one from your key vault slots** — and **two bots can share one key**
+- Every bot gets **its own API key**; if a bot has no key, it falls back to
+  the vault's default key — and **two bots can share one key**
+- **Bot templates**: one-tap personalities (Coder, Shell Ops, Research Scout,
+  Writing Coach, Study Buddy, Group Moderator, GitHub & Gmail, Data Analyst)
+- **Duplicate** any bot with the same prompt, permissions, model and key
 - Provider catalog with **auto-detection**: built-in OpenAI / OpenRouter /
-  Groq / Gemini / local llama.cpp entries + a scanner that finds **GGUF model
-  files on your device**
+  Groq / DeepSeek / Mistral / xAI / Gemini / local llama.cpp & Ollama entries
+  + a scanner that finds **GGUF model files on your device**
+
+### BYOK key vault (v1.2)
+- **13 provider presets** — selecting one fills the endpoint and default
+  model; pasting a key auto-detects OpenAI, OpenRouter, Groq, Gemini, xAI and
+  more by prefix
+- **Test key** button pings the real provider (`GET /models`, or a 1-token
+  chat probe when needed) with saved status, message and latency
+- **Default key** for bots without their own slot; deleting a key cleans up
+  bot references automatically
+- **Usage & costs dashboard**: every call logged locally with real token
+  counts from the provider, latency, success rate, per-key and per-bot
+  roll-ups, and estimated USD cost per model (local models = $0)
+- **Backup & restore**: export bots, keys, groups, chats and settings to a
+  single JSON file via the system file picker, import on any device
 
 ### Chats & groups
 - DMs with bots, all stored locally in Room
+- **Markdown replies**: fenced code blocks, headings, lists, bold, italic and
+  inline code rendered in the dark-blue theme
+- **Typing indicator** while a bot is working, **in-chat search**, **search
+  bots & chats** on Home, **long-press a message** to delete it, **clear
+  chat**, and tap a DM title to edit the bot
 - **Groups**: create one, invite your **bots**, and add **other Nano Bot users
   by username** (on-device directory)
 - Give bots **permissions** on how to work (terminal / network / bot talk)
@@ -73,13 +95,18 @@ Theme: black + blue = dark blue. Includes a **Dynamic Island** style overlay.
 app/src/main/java/com/nanobot/
 ├── NanoBotApp.kt / AppContainer.kt   # manual DI container, onboarding orchestration
 ├── MainActivity.kt                   # single activity, notification deep-links
-├── data/                             # Room: users, bots, messages, groups,
-│   ├── Entities.kt / Daos.kt         # conversations, api_keys, providers, settings
-│   └── repo/                         # Auth, Bot, Chat, Group, KeyVault,
-│                                     # Settings, Provider repositories
+├── data/                             # Room v2: users, bots, messages, groups,
+│   ├── Entities.kt / Daos.kt         # conversations, api_keys, providers,
+│   │                                 # settings, usage_records (+ 1→2 migration)
+│   └── repo/                         # Auth, Bot, Chat, Group, KeyVault, Usage,
+│                                     # Backup, Settings, Provider repositories
 ├── ai/
-│   ├── Llm.kt                        # OpenAI-compatible + Gemini providers,
-│   │                                 # key/model resolution
+│   ├── Llm.kt                        # OpenAI-compatible + Gemini providers
+│   │                                 # with retries + token accounting
+│   ├── KeyTester.kt                  # real provider key test (/models)
+│   ├── ProviderPresets.kt            # 13 BYOK provider presets
+│   ├── UsagePricing.kt               # estimated $ per model
+│   ├── BotTemplates.kt               # one-tap bot personalities
 │   └── ModelScanner.kt               # on-device GGUF auto-detection
 ├── core/
 │   ├── util/Security.kt              # PBKDF2 hashing, 8-digit codes
@@ -90,14 +117,16 @@ app/src/main/java/com/nanobot/
 │   └── IslandService.kt              # overlay foreground service (pill window)
 ├── service/
 │   ├── AgentService.kt               # keeps tasks alive in background
-│   └── AgentEngine.kt                # the brain: turns, tool calls, groups,
-│                                     # @mentions, bot-to-bot chains
+│   ├── AgentEngine.kt                # the brain: turns, tool calls, groups,
+│   │                                 # @mentions, bot-to-bot chains, usage log
+│   └── AgentMarkers.kt               # [[RUN:]] / [[ASK_USER]] / @mention parser
 └── ui/
     ├── theme/                        # black + dark blue tokens & shaders
     ├── island/IslandPill.kt          # the pill (clock, pulse, question card)
+    ├── markdown/                     # dependency-free markdown parser + view
     └── screens/                      # auth, home, chat, bots, groups,
                                       # settings, keys, providers, terminal,
-                                      # connections
+                                      # connections, usage, backup
 ```
 
 - **Stack**: Kotlin, Jetpack Compose (Material 3), Room, OkHttp, Coil,
@@ -140,10 +169,11 @@ emulator (x86_64 emulators work with the x86_64 split).
 
 ## 🖼 Logo & animations
 
-- Brand logo: **`img/logo.png`** (source of truth) → bundled as
-  `app/src/main/assets/logo.png` → shown on the auth screens with a
-  scale-in + floating animation. Replace both files (same filenames) to
-  rebrand — see `img/README.md`.
+- Brand logo: **`img/logo.png`** (source of truth) → used as the **launcher
+  icon** at every density (legacy square + round, adaptive foreground, themed
+  monochrome) and bundled as `app/src/main/assets/logo.png` for the auth
+  screens with a scale-in + floating animation. Replace both files (same
+  filenames) to rebrand — see `img/README.md`.
 - Animations: breathing dark-blue gradient background on the auth screens,
   pulsing glow line under the wordmark, floating logo, animated Dynamic
   Island pill (pulse + content-size springs).
@@ -190,4 +220,4 @@ emulator (x86_64 emulators work with the x86_64 split).
 
 ---
 
-**Nano Bot 1.1** — built to run entirely on your device. MIT licensed.
+**Nano Bot 1.2** — built to run entirely on your device. MIT licensed.

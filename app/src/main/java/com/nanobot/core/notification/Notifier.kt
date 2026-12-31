@@ -62,13 +62,16 @@ object Notifier {
         )
     }
 
-    /** "Bot wants to ask you" notification (used when the island is off / alert_only fallback). */
-    fun botQuestion(context: Context, botName: String, question: String, conversationId: String? = null) {
+    /**
+     * "Bot wants to ask you" notification (island off / fallback). [title] is
+     * used verbatim — callers pass "{bot} wants to ask you".
+     */
+    fun botQuestion(context: Context, title: String, question: String, conversationId: String? = null) {
         post(
             context,
             id = questionIdSeq.getAndIncrement(),
             channelId = CHANNEL_TASKS,
-            title = "$botName wants to ask you",
+            title = title,
             text = question,
             conversationId = conversationId
         )

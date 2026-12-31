@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import com.nanobot.AppContainer
+import com.nanobot.ai.BotTemplates
+import com.nanobot.ai.ProviderPresets
 import com.nanobot.data.ApiKeyEntity
 import com.nanobot.data.BotEntity
 import com.nanobot.data.MessageEntity
@@ -101,8 +107,13 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
 
     /** Key shown in the "API KEY" row (assigned key for existing bots). */
     var selectedKey by remember { mutableStateOf<ApiKeyEntity?>(null) }
+    /** True when the bot relies on the vault's default key instead of its own slot. */
+    var usesDefaultKey by remember { mutableStateOf(false) }
     /** Key picked before a new bot exists; assigned right after create(). */
     var pendingKeyId by remember { mutableStateOf<Long?>(null) }
+    var keyTesting by remember { mutableStateOf(false) }
+    var keyTestNote by remember { mutableStateOf<String?>(null) }
+    var keyTestOk by remember { mutableStateOf<Boolean?>(null) }
 
     var nameError by remember { mutableStateOf(false) }
     var showModelDialog by remember { mutableStateOf(false) }
@@ -112,6 +123,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
 
     val providers by container.providers.flowAll().collectAsState(initial = emptyList())
     val keys by container.keys.flowKeys().collectAsState(initial = emptyList())
+    val liveKey = keys.firstOrNull { it.id == selectedKey?.id } ?: selectedKey
 
     LaunchedEffect(botIdArg) {
         val u = container.auth.currentUser()
@@ -136,7 +148,16 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
             canTalkToBots = bot.canTalkToBots
             providerKind = bot.providerKind
             model = bot.model
-            selectedKey = container.keys.resolveForBot(bot.id)
+            if (bot.apiKeyId != null) {
+                selectedKey = container.keys.get(bot.apiKeyId)
+                usesDefaultKey = false
+            } else {
+                selectedKey = container.keys.defaultKey()
+                usesDefaultKey = selectedKey != null
+            }
+        } else {
+            selectedKey = container.keys.defaultKey()
+            usesDefaultKey = selectedKey != null
         }
     }
 
@@ -158,10 +179,11 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                 return@launch
             }
             if (isNew) {
+                val uniqueName = container.bots.uniqueName(u.id, name.trim())
                 val id = container.bots.create(
                     BotEntity(
                         ownerId = u.id,
-                        name = name.trim(),
+                        name = uniqueName,
                         description = description.trim(),
                         avatarUri = avatarUri,
                         systemPrompt = systemPrompt.trim(),
@@ -176,23 +198,29 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                 val keyId = pendingKeyId
                 if (keyId != null) container.keys.assignKey(id, keyId)
                 val convId = container.chats.dmId(id)
-                container.chats.ensureConversation(convId, u.id, name.trim(), isGroup = false)
+                container.chats.ensureConversation(convId, u.id, uniqueName, isGroup = false)
                 container.chats.addMessage(
                     MessageEntity(
                         conversationId = convId,
                         senderType = "bot",
                         senderId = id,
-                        senderName = name.trim(),
-                        text = "Hi! I am ${name.trim()}. " +
+                        senderName = uniqueName,
+                        text = "Hi! I am $uniqueName. " +
                             "${description.trim().ifBlank { "Ask me anything." }} How can I help?"
                     )
                 )
                 nav.navigate(Routes.chat(convId))
             } else {
                 existing?.let { bot ->
+                    val desired = name.trim()
+                    val uniqueName = if (desired == bot.name) {
+                        desired
+                    } else {
+                        container.bots.uniqueName(bot.ownerId, desired)
+                    }
                     container.bots.update(
                         bot.copy(
-                            name = name.trim(),
+                            name = uniqueName,
                             description = description.trim(),
                             avatarUri = avatarUri,
                             systemPrompt = systemPrompt.trim(),
@@ -281,6 +309,58 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                 }
             ) {
                 Text("Choose image", color = NanoPrimaryGlow)
+            }
+
+            if (isNew) {
+                SectionTitle("TEMPLATES")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BotTemplates.all.forEach { template ->
+                        Column(
+                            modifier = Modifier
+                                .width(132.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(NanoSurface)
+                                .border(1.dp, NanoBorder, RoundedCornerShape(14.dp))
+                                .clickable {
+                                    name = template.name
+                                    description = template.description
+                                    systemPrompt = template.systemPrompt
+                                    canTerminal = template.canTerminal
+                                    canNetwork = template.canNetwork
+                                    canTalkToBots = template.canTalkToBots
+                                    nameError = false
+                                }
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = template.emoji,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = template.name,
+                                color = NanoText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = template.description,
+                                color = NanoTextDim,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
             Spacer(Modifier.height(12.dp))
@@ -413,7 +493,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    val key = selectedKey
+                    val key = liveKey
                     if (key != null) {
                         Text(
                             text = key.label,
@@ -422,7 +502,9 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                             color = NanoText
                         )
                         Text(
-                            text = "${key.providerKind} · ••••${key.apiKey.takeLast(4)}",
+                            text = (if (usesDefaultKey) "default vault key · " else "") +
+                                "${ProviderPresets.match(key)?.label ?: key.providerKind} · " +
+                                ProviderPresets.maskKey(key.apiKey),
                             style = MaterialTheme.typography.bodySmall,
                             color = NanoTextDim
                         )
@@ -440,12 +522,59 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                     tint = NanoTextDim
                 )
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val key = liveKey
+                if (key != null) {
+                    TextButton(
+                        onClick = {
+                            if (keyTesting) return@TextButton
+                            keyTesting = true
+                            keyTestNote = null
+                            keyTestOk = null
+                            scope.launch {
+                                val result = container.keyTester.test(key)
+                                container.keys.recordTest(key.id, result.ok, result.message)
+                                keyTestOk = result.ok
+                                keyTestNote = "${result.message} · ${result.latencyMs} ms"
+                                keyTesting = false
+                            }
+                        },
+                        enabled = !keyTesting
+                    ) {
+                        if (keyTesting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = NanoPrimaryGlow,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Testing…", color = NanoPrimaryGlow)
+                        } else {
+                            Text("Test key", color = NanoPrimaryGlow)
+                        }
+                    }
+                    val note = keyTestNote ?: key.lastTestMessage
+                    if (note != null && !keyTesting) {
+                        val ok = keyTestOk ?: (key.lastTestStatus == "ok")
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ok) NanoSuccess else NanoDanger,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 6.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = "Every bot gets its own key. Bots can share one key if you pick " +
-                    "the same slot.",
+                    "the same slot, or fall back to the vault default.",
                 style = MaterialTheme.typography.bodySmall,
                 color = NanoTextDim,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
 
             Spacer(Modifier.height(24.dp))
@@ -469,8 +598,35 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
             }
 
             if (!isNew) {
-                TextButton(onClick = { showDeleteDialog = true }) {
-                    Text("Delete bot", color = NanoDanger)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = {
+                            val bot = existing
+                            if (bot != null) {
+                                scope.launch {
+                                    val newId = container.bots.duplicate(bot, "${bot.name} copy")
+                                    val owner = user?.id ?: bot.ownerId
+                                    val copyName = container.bots.get(newId)?.name ?: "${bot.name} copy"
+                                    container.chats.ensureConversation(
+                                        container.chats.dmId(newId),
+                                        owner,
+                                        copyName,
+                                        isGroup = false
+                                    )
+                                    nav.navigate(Routes.botEdit(newId))
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Duplicate", color = NanoPrimaryGlow)
+                    }
+                    TextButton(onClick = { showDeleteDialog = true }) {
+                        Text("Delete bot", color = NanoDanger)
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -569,12 +725,68 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    // Fall back to the vault's default key (the engine's default behavior).
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                usesDefaultKey = true
+                                val bot = existing
+                                if (bot != null) {
+                                    scope.launch { container.keys.unassignKey(bot.id) }
+                                } else {
+                                    pendingKeyId = null
+                                }
+                                scope.launch {
+                                    selectedKey = container.keys.defaultKey()
+                                    usesDefaultKey = selectedKey != null
+                                }
+                                showKeyDialog = false
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = usesDefaultKey,
+                            onClick = {
+                                usesDefaultKey = true
+                                val bot = existing
+                                if (bot != null) {
+                                    scope.launch { container.keys.unassignKey(bot.id) }
+                                } else {
+                                    pendingKeyId = null
+                                }
+                                scope.launch {
+                                    selectedKey = container.keys.defaultKey()
+                                    usesDefaultKey = selectedKey != null
+                                }
+                                showKeyDialog = false
+                            },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = NanoPrimary,
+                                unselectedColor = NanoTextDim
+                            )
+                        )
+                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                            Text(
+                                text = "Vault default key",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NanoText
+                            )
+                            Text(
+                                text = "Uses whichever key is marked default in the vault",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NanoTextDim
+                            )
+                        }
+                    }
                     keys.forEach { key ->
-                        val isSelected = selectedKey?.id == key.id
+                        val isSelected = !usesDefaultKey && selectedKey?.id == key.id
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    usesDefaultKey = false
                                     selectedKey = key
                                     val bot = existing
                                     if (bot != null) {
@@ -592,6 +804,7 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                             RadioButton(
                                 selected = isSelected,
                                 onClick = {
+                                    usesDefaultKey = false
                                     selectedKey = key
                                     val bot = existing
                                     if (bot != null) {
@@ -615,7 +828,8 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
                                     color = NanoText
                                 )
                                 Text(
-                                    text = "${key.providerKind} · ••••${key.apiKey.takeLast(4)}",
+                                    text = "${ProviderPresets.match(key)?.label ?: key.providerKind} · " +
+                                        ProviderPresets.maskKey(key.apiKey),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = NanoTextDim
                                 )
@@ -674,7 +888,8 @@ fun BotEditScreen(container: AppContainer, nav: NavHostController, botIdArg: Str
             },
             text = {
                 Text(
-                    "Chats stay on your device but the bot is gone.",
+                    "This removes the bot, its DM chat history and its group memberships " +
+                        "from this device. Your API keys stay in the vault.",
                     color = NanoTextDim
                 )
             },

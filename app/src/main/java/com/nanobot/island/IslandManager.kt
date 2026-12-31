@@ -33,7 +33,11 @@ object IslandManager {
 
     /** Turn the island service on / off (called from Settings). */
     fun setEnabled(context: Context, enabled: Boolean) {
-        if (enabled) IslandService.start(context) else IslandService.stop(context)
+        if (enabled) {
+            if (canDrawOverlays(context)) IslandService.start(context)
+        } else {
+            IslandService.stop(context)
+        }
     }
 
     /**

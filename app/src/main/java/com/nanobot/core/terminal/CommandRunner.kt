@@ -3,9 +3,9 @@ package com.nanobot.core.terminal
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -20,37 +20,72 @@ import java.util.concurrent.TimeUnit
 object CommandRunner {
 
     private const val MAX_OUTPUT = 120_000
-    private const val DEFAULT_TIMEOUT_MS = 30_000L
+    const val DEFAULT_TIMEOUT_MS = 30_000L
 
     data class RunResult(val output: String, val exitCode: Int, val timedOut: Boolean = false)
 
+    /**
+     * Runs [command] with a hard timeout. Output is drained on a daemon thread
+     * so a chatty process can never block the timeout, and the process tree is
+     * force-killed when the deadline passes.
+     */
     suspend fun run(
         command: String,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS
     ): Result<RunResult> = withContext(Dispatchers.IO) {
         if (command.isBlank()) return@withContext Result.failure(Exception("Empty command."))
-        runCatching {
+        try {
             val process = ProcessBuilder("sh", "-c", command)
                 .redirectErrorStream(true)
                 .start()
             val collected = StringBuilder()
-            val reader = process.inputStream.bufferedReader()
-            val timeout = withTimeoutOrNull(timeoutMs) {
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (collected.length < MAX_OUTPUT) collected.append(line).append('\n')
+            val reader = Thread {
+                try {
+                    process.inputStream.bufferedReader().use { br ->
+                        while (true) {
+                            val line = br.readLine() ?: break
+                            synchronized(collected) {
+                                if (collected.length < MAX_OUTPUT) {
+                                    collected.append(line).append('\n')
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // stream closed after timeout/destroy — normal
                 }
-                process.waitFor()
+            }.apply {
+                isDaemon = true
+                name = "nanobot-cmd-reader"
+                start()
             }
-            if (timeout == null) {
+
+            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) {
                 process.destroy()
-                return@runCatching RunResult(
-                    output = collected.toString() + "\n[timed out after ${timeoutMs}ms]",
-                    exitCode = -1,
-                    timedOut = true
-                )
+                runCatching { process.destroyForcibly() }
+                reader.join(500)
+            } else {
+                reader.join(1_500)
             }
-            RunResult(collected.toString().trim(), timeout)
+
+            val output = synchronized(collected) { collected.toString().trim() }
+            if (!finished) {
+                Result.success(
+                    RunResult(
+                        output = (if (output.isEmpty()) "" else "$output\n") +
+                            "[timed out after ${timeoutMs}ms]",
+                        exitCode = -1,
+                        timedOut = true
+                    )
+                )
+            } else {
+                Result.success(RunResult(output, process.exitValue()))
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -65,8 +100,9 @@ object CommandRunner {
     }
 
     /**
-     * Hand a command to Termux for execution. Termux shows a confirmation
-     * prompt; with the RUN_COMMAND permission granted it runs straight away.
+     * Hand a command to Termux for execution. Requires Termux's RUN_COMMAND
+     * permission (Termux:API / allow-external-apps); otherwise returns false
+     * and the UI can fall back to opening Termux.
      */
     fun termuxRunCommand(context: Context, command: String): Boolean {
         if (!termuxInstalled(context)) return false
@@ -75,24 +111,26 @@ object CommandRunner {
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
             putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", command))
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
-            putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
         }
         return runCatching { context.startService(intent) }.isSuccess
     }
 
+    /** Open Termux, or its F-Droid page when Termux isn't installed. */
     fun openTermux(context: Context): Boolean = runCatching {
-        context.startActivity(
-            Intent().setClassName("com.termux", "com.termux.RunTaskActivity")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launch = context.packageManager.getLaunchIntentForPackage("com.termux")
+        val intent = launch ?: Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://f-droid.org/packages/com.termux/")
         )
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
     }.isSuccess
 
-    /** Kill switch used by "stop task" style controls. */
+    /** List of running PIDs (read-only utility for diagnostics). */
     fun runningProcesses(): List<Long> = runCatching {
-        File("/proc").listFiles { f -> f.name.all { it.isDigit() } }?.mapNotNull { it.name.toLongOrNull() }
+        File("/proc").listFiles { f -> f.name.all { it.isDigit() } }
+            ?.mapNotNull { it.name.toLongOrNull() }
             ?: emptyList()
     }.getOrDefault(emptyList())
-
-    @Suppress("unused")
-    private val keepAlive = TimeUnit.MILLISECONDS
 }

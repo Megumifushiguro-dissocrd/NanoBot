@@ -1,5 +1,6 @@
 package com.nanobot.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -90,11 +91,40 @@ data class ConversationEntity(
 data class ApiKeyEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val label: String,
-    /** "openai" | "gemini" | "custom" */
+    /** "openai" | "gemini" | "custom" | "local" */
     val providerKind: String,
     val apiKey: String,
     /** Optional base URL for OpenAI-compatible endpoints (OpenRouter, Groq, local llama.cpp...). */
     val baseUrl: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Epoch millis of the last connection test; 0 means never tested. */
+    @ColumnInfo(defaultValue = "0")
+    val lastTestedAt: Long = 0,
+    /** "ok" | "failed" | null (never tested). */
+    val lastTestStatus: String? = null,
+    val lastTestMessage: String? = null
+)
+
+/**
+ * One LLM call made by a bot. Used by the Usage & costs dashboard so the
+ * owner can see exactly what each key/bot spends — BYOK with visibility.
+ */
+@Entity(
+    tableName = "usage_records",
+    indices = [Index("keyId"), Index("botId"), Index("createdAt")]
+)
+data class UsageRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val keyId: Long? = null,
+    val botId: Long? = null,
+    val conversationId: String? = null,
+    val providerKind: String = "",
+    val model: String = "",
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val latencyMs: Long = 0,
+    val success: Boolean = true,
+    val error: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

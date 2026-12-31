@@ -1,15 +1,18 @@
 package com.nanobot
 
 import android.content.Context
+import com.nanobot.ai.KeyTester
 import com.nanobot.ai.ModelScanner
 import com.nanobot.data.NanoDatabase
 import com.nanobot.data.repo.AuthRepository
+import com.nanobot.data.repo.BackupManager
 import com.nanobot.data.repo.BotRepository
 import com.nanobot.data.repo.ChatRepository
 import com.nanobot.data.repo.GroupRepository
 import com.nanobot.data.repo.KeyVault
 import com.nanobot.data.repo.ProviderRepository
 import com.nanobot.data.repo.SettingsRepository
+import com.nanobot.data.repo.UsageRepository
 import com.nanobot.service.AgentEngine
 
 /**
@@ -22,12 +25,15 @@ class AppContainer(val context: Context) {
 
     val settings: SettingsRepository = SettingsRepository(db.settingDao())
     val auth: AuthRepository = AuthRepository(context, db.userDao(), db.botDao(), db.settingDao())
-    val bots: BotRepository = BotRepository(db.botDao())
+    val bots: BotRepository = BotRepository(db)
     val chats: ChatRepository = ChatRepository(db)
     val groups: GroupRepository = GroupRepository(db)
-    val keys: KeyVault = KeyVault(db.apiKeyDao(), db.botDao())
+    val keys: KeyVault = KeyVault(db.apiKeyDao(), db.botDao(), db.settingDao())
+    val usage: UsageRepository = UsageRepository(db.usageDao())
     val providers: ProviderRepository = ProviderRepository(context, db.providerDao())
     val modelScanner: ModelScanner = ModelScanner()
+    val keyTester: KeyTester = KeyTester()
+    val backup: BackupManager = BackupManager(this)
 
     /** Runs bot tasks, bot-to-bot conversations and terminal commands. */
     val engine: AgentEngine = AgentEngine(this)

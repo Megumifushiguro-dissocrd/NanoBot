@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,14 +47,16 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
+private val CLOCK_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
+
 /**
  * The pill itself: black glass with a blue glow border.
  *
  * - Collapsed, no event: tiny pill with a pulsing blue dot
  * - Collapsed, event: dot + short title
+ * - Collapsed, no event, ALL_TIMES: dot + live clock (the pill always shows time)
  * - Expanded + event: "{bot} wants to ask you" style card (tap to open the chat)
- * - Expanded, no event, ALL_TIMES: the clock (the "timer" that goes away when a
- *   bot needs an answer)
+ * - Expanded, no event, ALL_TIMES: the big clock (disappears when a bot asks)
  */
 @Composable
 fun IslandPill(
@@ -68,6 +69,7 @@ fun IslandPill(
     val collapsedBrush = Brush.horizontalGradient(
         listOf(Color(0xFF1E3A8A), NanoPrimary, NanoPrimaryGlow)
     )
+    val now = rememberNow()
 
     if (!expanded) {
         Row(
@@ -82,9 +84,14 @@ fun IslandPill(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PulsingDot()
-            if (event != null) {
+            val collapsedLabel = when {
+                event != null -> event.title
+                allTimesMode -> now.format(CLOCK_FORMAT)
+                else -> null
+            }
+            if (collapsedLabel != null) {
                 Text(
-                    text = event.title,
+                    text = collapsedLabel,
                     color = NanoText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -142,12 +149,20 @@ fun IslandPill(
                 )
             }
 
-            allTimesMode -> IslandClock()
+            allTimesMode -> IslandClock(now)
 
             else -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     PulsingDot()
-                    Text("Nano Bot", color = NanoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Nano Bot",
+                        color = NanoText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -155,7 +170,7 @@ fun IslandPill(
 }
 
 @Composable
-private fun IslandClock() {
+private fun rememberNow(): LocalTime {
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -163,9 +178,14 @@ private fun IslandClock() {
             delay(1_000)
         }
     }
+    return now
+}
+
+@Composable
+private fun IslandClock(now: LocalTime) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = now.format(DateTimeFormatter.ofPattern("HH:mm")),
+            text = now.format(CLOCK_FORMAT),
             color = NanoText,
             fontSize = 34.sp,
             fontWeight = FontWeight.Bold
@@ -195,4 +215,3 @@ private fun PulsingDot() {
             .background(NanoGlowBrush)
     )
 }
-

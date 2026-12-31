@@ -68,6 +68,18 @@ class ChatRepository(db: NanoDatabase) {
         )
     }
 
+    suspend fun deleteMessage(messageId: Long) = messageDao.deleteById(messageId)
+
+    /** Clear the messages but keep the conversation row (and its title). */
+    suspend fun clearMessages(convId: String) {
+        messageDao.deleteConversation(convId)
+        conversationDao.getById(convId)?.let { conv ->
+            conversationDao.upsert(
+                conv.copy(lastMessage = "", updatedAt = System.currentTimeMillis())
+            )
+        }
+    }
+
     suspend fun deleteConversation(convId: String) {
         messageDao.deleteConversation(convId)
         conversationDao.deleteById(convId)

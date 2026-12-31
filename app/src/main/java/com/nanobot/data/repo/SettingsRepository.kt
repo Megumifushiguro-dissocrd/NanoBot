@@ -20,6 +20,8 @@ class SettingsRepository(private val dao: SettingDao) {
         const val KEY_GITHUB_USER = "github_user"
         const val KEY_GMAIL_TOKEN = "gmail_token"
         const val KEY_GMAIL_USER = "gmail_user"
+        const val KEY_DEFAULT_KEY = "default_api_key_id"
+        const val KEY_TERMINAL_HISTORY = "terminal_history"
 
         const val MODE_ALERT_ONLY = "alert_only"
         const val MODE_ALL_TIMES = "all_times"

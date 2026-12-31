@@ -14,6 +14,8 @@ object Routes {
     const val PROVIDERS = "providers"
     const val TERMINAL = "terminal"
     const val CONNECTIONS = "connections"
+    const val USAGE = "usage"
+    const val BACKUP = "backup"
 
     fun chat(convId: String) = "chat/$convId"
     fun botEdit(botId: Long?) = "bot_edit/${botId?.toString() ?: "new"}"

@@ -2,6 +2,7 @@ package com.nanobot.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +39,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,41 +48,63 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.nanobot.AppContainer
+import com.nanobot.ai.ProviderPreset
+import com.nanobot.ai.ProviderPresets
+import com.nanobot.ai.UsagePricing
 import com.nanobot.data.ApiKeyEntity
+import com.nanobot.data.repo.UsageRepository
+import com.nanobot.data.repo.UsageTotals
 import com.nanobot.ui.theme.NanoBackground
 import com.nanobot.ui.theme.NanoBackgroundBrush
 import com.nanobot.ui.theme.NanoBorder
 import com.nanobot.ui.theme.NanoDanger
 import com.nanobot.ui.theme.NanoPrimary
 import com.nanobot.ui.theme.NanoPrimaryGlow
+import com.nanobot.ui.theme.NanoSuccess
 import com.nanobot.ui.theme.NanoSurface
 import com.nanobot.ui.theme.NanoSurfaceHigh
 import com.nanobot.ui.theme.NanoText
 import com.nanobot.ui.theme.NanoTextDim
 import kotlinx.coroutines.launch
 
-private val KeyProviderKinds = listOf("openai", "gemini", "custom")
-
 /**
- * The API key vault. Each bot gets its own key; bots can also share a key.
- * Keys stay on the device and are only ever sent as Bearer tokens to the
- * provider chosen for that key.
+ * The API key vault (BYOK). Each bot gets its own key or shares one, keys can
+ * be tested against the real provider with one tap, and every key shows how
+ * many tokens/calls it has spent from the local usage ledger.
  */
 @Composable
 fun KeysScreen(container: AppContainer, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val keys by container.keys.flowKeys().collectAsState(initial = emptyList())
+    val usageRecords by container.usage.flowAll().collectAsState(initial = emptyList())
 
     var showDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ApiKeyEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<ApiKeyEntity?>(null) }
     var revealedId by remember { mutableStateOf<Long?>(null) }
+    var defaultKeyId by remember { mutableStateOf<Long?>(null) }
+    var botsUsing by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var testingId by remember { mutableStateOf<Long?>(null) }
+    var latencyById by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+
+    LaunchedEffect(keys) {
+        defaultKeyId = container.keys.defaultKeyId()
+        botsUsing = keys.associate { it.id to container.keys.botsUsing(it.id) }
+    }
+
+    val totalsByKey: Map<Long?, UsageTotals> = remember(usageRecords) {
+        usageRecords.groupBy { it.keyId }
+            .mapValues { (_, rows) -> UsageRepository.summarize(rows) }
+    }
 
     Box(
         Modifier
@@ -123,8 +149,9 @@ fun KeysScreen(container: AppContainer, nav: NavHostController) {
 
             KeysCard {
                 Text(
-                    "Every bot gets its own API key. If a bot has no key, the app asks you to " +
-                        "pick one from these slots — bots can share a key.",
+                    "Every bot gets its own API key. If a bot has no key assigned it uses the " +
+                        "default key below; bots can share a key. Tap Test to check a key " +
+                        "against its provider without spending tokens.",
                     color = NanoTextDim,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -132,18 +159,45 @@ fun KeysScreen(container: AppContainer, nav: NavHostController) {
 
             if (keys.isEmpty()) {
                 Text(
-                    "No keys yet. Tap + to add your first API key.",
+                    "No keys yet. Tap + to add your first API key — OpenAI, OpenRouter, " +
+                        "Groq, DeepSeek, Gemini, local Ollama and custom endpoints are " +
+                        "supported.",
                     color = NanoTextDim,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
 
             keys.forEach { key ->
+                val liveKey = key
+                val totals = totalsByKey[key.id]
                 KeysKeyCard(
-                    entity = key,
+                    entity = liveKey,
                     revealed = revealedId == key.id,
+                    isDefault = defaultKeyId == key.id,
+                    botsUsing = botsUsing[key.id] ?: 0,
+                    totals = totals,
+                    testing = testingId == key.id,
+                    latencyMs = latencyById[key.id],
                     onToggleReveal = {
                         revealedId = if (revealedId == key.id) null else key.id
+                    },
+                    onTest = {
+                        if (testingId == null) {
+                            testingId = key.id
+                            scope.launch {
+                                val result = container.keyTester.test(liveKey)
+                                container.keys.recordTest(key.id, result.ok, result.message)
+                                latencyById = latencyById + (key.id to result.latencyMs)
+                                testingId = null
+                            }
+                        }
+                    },
+                    onToggleDefault = {
+                        scope.launch {
+                            val next = if (defaultKeyId == key.id) null else key.id
+                            container.keys.setDefaultKey(next)
+                            defaultKeyId = next
+                        }
                     },
                     onEdit = {
                         editing = key
@@ -155,7 +209,8 @@ fun KeysScreen(container: AppContainer, nav: NavHostController) {
 
             Spacer(Modifier.height(4.dp))
             Text(
-                "Keys never leave this device except as credentials to the provider you chose.",
+                "Keys never leave this device except as credentials to the provider you chose. " +
+                    "See Settings → Usage & costs for spend per key and per bot.",
                 color = NanoTextDim,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -180,7 +235,10 @@ fun KeysScreen(container: AppContainer, nav: NavHostController) {
                                 label = label,
                                 providerKind = kind,
                                 apiKey = apiKey,
-                                baseUrl = baseUrl
+                                baseUrl = baseUrl,
+                                lastTestedAt = 0,
+                                lastTestStatus = null,
+                                lastTestMessage = null
                             )
                         )
                     }
@@ -199,7 +257,7 @@ fun KeysScreen(container: AppContainer, nav: NavHostController) {
             text = {
                 Text(
                     "\"${target.label}\" will be removed from the vault. Bots using it will " +
-                        "need a new key.",
+                        "fall back to the default key (or ask for a new key).",
                     color = NanoTextDim
                 )
             },
@@ -237,10 +295,18 @@ private fun KeysCard(content: @Composable ColumnScope.() -> Unit) {
 private fun KeysKeyCard(
     entity: ApiKeyEntity,
     revealed: Boolean,
+    isDefault: Boolean,
+    botsUsing: Int,
+    totals: UsageTotals?,
+    testing: Boolean,
+    latencyMs: Long?,
     onToggleReveal: () -> Unit,
+    onTest: () -> Unit,
+    onToggleDefault: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val providerLabel = ProviderPresets.match(entity)?.label ?: entity.providerKind
     KeysCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -248,10 +314,24 @@ private fun KeysKeyCard(
                 color = NanoText,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            if (isDefault) {
+                Text(
+                    "DEFAULT",
+                    color = NanoSuccess,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .border(1.dp, NanoSuccess, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
-                entity.providerKind,
+                providerLabel,
                 color = NanoPrimaryGlow,
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier
@@ -262,8 +342,8 @@ private fun KeysKeyCard(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (revealed) entity.apiKey
-                else "••••••••" + entity.apiKey.takeLast(4),
+                if (revealed) entity.apiKey.ifBlank { "(no key needed)" }
+                else ProviderPresets.maskKey(entity.apiKey),
                 color = NanoText,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f)
@@ -291,8 +371,75 @@ private fun KeysKeyCard(
             Text(
                 entity.baseUrl,
                 color = NanoTextDim,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // -------------------------------------------------------- connection test
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onTest, enabled = !testing) {
+                if (testing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        color = NanoPrimaryGlow,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Testing…", color = NanoPrimaryGlow)
+                } else {
+                    Text("Test key", color = NanoPrimaryGlow)
+                }
+            }
+            val status = entity.lastTestStatus
+            if (status != null && !testing) {
+                val ok = status == "ok"
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = (entity.lastTestMessage ?: if (ok) "Key works" else "Test failed") +
+                            (latencyMs?.let { " · $it ms" } ?: ""),
+                        color = if (ok) NanoSuccess else NanoDanger,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else if (!testing) {
+                Text(
+                    "Not tested yet",
+                    color = NanoTextDim,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // -------------------------------------------------------------- usage
+        if (totals != null && totals.calls > 0) {
+            Text(
+                text = "${totals.calls} calls · " +
+                    "${UsagePricing.formatTokens(totals.totalTokens)} tokens · " +
+                    "~${UsagePricing.formatUsd(totals.estimatedUsd)}",
+                color = NanoPrimaryGlow,
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (botsUsing == 0) "Not assigned to a bot"
+                else "$botsUsing bot${if (botsUsing == 1) "" else "s"} using this key",
+                color = NanoTextDim,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onToggleDefault) {
+                Text(
+                    if (isDefault) "Remove default" else "Set as default",
+                    color = if (isDefault) NanoTextDim else NanoPrimaryGlow
+                )
+            }
         }
     }
 }
@@ -303,10 +450,26 @@ private fun KeysEditorDialog(
     onDismiss: () -> Unit,
     onSave: (label: String, kind: String, apiKey: String, baseUrl: String?) -> Unit
 ) {
+    val initialPresetId = remember {
+        initial?.let { ProviderPresets.match(it)?.id } ?: if (initial == null) "openai" else "custom"
+    }
+    var presetId by remember { mutableStateOf(initialPresetId) }
+    var presetTouched by remember { mutableStateOf(initial != null) }
     var label by remember { mutableStateOf(initial?.label.orEmpty()) }
     var kind by remember { mutableStateOf(initial?.providerKind ?: "openai") }
     var apiKey by remember { mutableStateOf(initial?.apiKey.orEmpty()) }
     var baseUrl by remember { mutableStateOf(initial?.baseUrl.orEmpty()) }
+
+    val selectedPreset = ProviderPresets.byId(presetId)
+
+    fun selectPreset(preset: ProviderPreset, autoLabel: Boolean) {
+        presetId = preset.id
+        kind = preset.providerKind
+        baseUrl = preset.baseUrl.orEmpty()
+        if (autoLabel && (label.isBlank() || ProviderPresets.all.any { it.label == label })) {
+            label = preset.label
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = NanoPrimary,
@@ -320,6 +483,8 @@ private fun KeysEditorDialog(
         unfocusedContainerColor = NanoSurfaceHigh
     )
 
+    val canSave = label.isNotBlank() && (apiKey.isNotBlank() || !selectedPreset.needsKey)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = NanoSurface,
@@ -330,7 +495,11 @@ private fun KeysEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
@@ -340,31 +509,55 @@ private fun KeysEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KeyProviderKinds.forEach { option ->
+                Text(
+                    "Provider",
+                    color = NanoTextDim,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProviderPresets.all.forEach { preset ->
                         FilterChip(
-                            selected = kind == option,
-                            onClick = { kind = option },
-                            label = { Text(option) },
+                            selected = presetId == preset.id,
+                            onClick = {
+                                presetTouched = true
+                                selectPreset(preset, autoLabel = true)
+                            },
+                            label = { Text(preset.label) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedLabelColor = NanoBackground,
                                 selectedContainerColor = NanoPrimary,
                                 labelColor = NanoTextDim,
                                 containerColor = NanoSurfaceHigh
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = kind == option,
-                                borderColor = NanoPrimary
-                            )
                         )
                     }
                 }
 
                 OutlinedTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("API key") },
+                    onValueChange = { value ->
+                        apiKey = value
+                        if (!presetTouched) {
+                            val guess = ProviderPresets.guessByKeyPrefix(value)
+                            if (guess != null && guess.id != presetId) {
+                                val previousLabel = selectedPreset.label
+                                selectPreset(guess, autoLabel = false)
+                                if (label.isBlank() || label == previousLabel) label = guess.label
+                            }
+                        }
+                    },
+                    label = {
+                        Text(if (selectedPreset.needsKey) "API key" else "API key (usually blank)")
+                    },
+                    supportingText = {
+                        Text(
+                            selectedPreset.keyHint,
+                            color = NanoTextDim
+                        )
+                    },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -375,12 +568,20 @@ private fun KeysEditorDialog(
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Base URL (optional)") },
+                    label = { Text("Base URL") },
                     singleLine = true,
                     supportingText = {
                         Text(
-                            "OpenAI-compatible endpoint: OpenRouter, Groq, local llama.cpp " +
-                                "(http://127.0.0.1:8080/v1)…",
+                            when {
+                                selectedPreset.baseUrl != null && baseUrl == selectedPreset.baseUrl ->
+                                    "${selectedPreset.label} endpoint — edit for a proxy or LAN IP"
+                                selectedPreset.providerKind == ProviderPresets.KIND_GEMINI ->
+                                    "Leave blank for Google's Gemini API"
+                                selectedPreset.providerKind == ProviderPresets.KIND_LOCAL ->
+                                    "Use your PC's LAN IP on a phone, e.g. http://192.168.1.5:11434/v1"
+                                else ->
+                                    "OpenAI-compatible endpoint, e.g. https://openrouter.ai/api/v1"
+                            },
                             color = NanoTextDim
                         )
                     },
@@ -391,13 +592,19 @@ private fun KeysEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(label.trim(), kind, apiKey.trim(), baseUrl.trim().ifBlank { null }) },
-                enabled = label.isNotBlank() && apiKey.isNotBlank()
+                onClick = {
+                    onSave(
+                        label.trim(),
+                        kind,
+                        apiKey.trim(),
+                        baseUrl.trim().ifBlank { null }
+                    )
+                },
+                enabled = canSave
             ) {
                 Text(
                     "Save",
-                    color = if (label.isNotBlank() && apiKey.isNotBlank()) NanoPrimaryGlow
-                    else NanoTextDim
+                    color = if (canSave) NanoPrimaryGlow else NanoTextDim
                 )
             }
         },

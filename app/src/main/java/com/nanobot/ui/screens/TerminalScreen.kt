@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,16 @@ fun TerminalScreen(container: AppContainer, nav: NavHostController) {
     var output by remember { mutableStateOf<String?>(null) }
     var exitCode by remember { mutableStateOf<Int?>(null) }
     var termuxNote by remember { mutableStateOf<String?>(null) }
+    var history by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        history = container.settings
+            .getString(SettingsRepository.KEY_TERMINAL_HISTORY, "")
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(20)
+    }
 
     fun runCommand() {
         val cmd = command.trim()
@@ -91,6 +102,14 @@ fun TerminalScreen(container: AppContainer, nav: NavHostController) {
             output = ran?.output ?: "error: ${result.exceptionOrNull()?.message}"
             exitCode = ran?.exitCode
             running = false
+            val updated = (listOf(cmd) + history.filter { it != cmd }).take(20)
+            history = updated
+            runCatching {
+                container.settings.set(
+                    SettingsRepository.KEY_TERMINAL_HISTORY,
+                    updated.joinToString("\n")
+                )
+            }
         }
     }
 
@@ -157,6 +176,32 @@ fun TerminalScreen(container: AppContainer, nav: NavHostController) {
                         "Enable the terminal master switch in Settings",
                         color = NanoPrimaryGlow
                     )
+                }
+            }
+
+            // Recent commands (persisted on-device)
+            if (history.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "RECENT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NanoTextDim,
+                        letterSpacing = 2.sp
+                    )
+                    history.take(6).forEach { past ->
+                        TextButton(
+                            onClick = { command = past },
+                            enabled = !running
+                        ) {
+                            Text(
+                                text = "\$ $past",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                color = NanoPrimaryGlow,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
 
@@ -259,8 +304,8 @@ fun TerminalScreen(container: AppContainer, nav: NavHostController) {
                         color = NanoTextDim,
                         style = MaterialTheme.typography.bodySmall
                     )
-                    TextButton(onClick = { }, enabled = false) {
-                        Text("Open Termux page")
+                    TextButton(onClick = { CommandRunner.openTermux(container.context) }) {
+                        Text("Open Termux page", color = NanoPrimaryGlow)
                     }
                 }
             }

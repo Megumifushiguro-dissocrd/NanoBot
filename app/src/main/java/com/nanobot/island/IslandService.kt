@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
@@ -61,18 +62,31 @@ class IslandService : Service() {
             startForeground(NOTIF_ID, notification)
         }
         scope.launch {
-            val mode = (applicationContext as NanoBotApp).container.settings
-                .getString(
-                    SettingsRepository.KEY_ISLAND_MODE,
-                    SettingsRepository.MODE_ALERT_ONLY
-                )
-            allTimes.value = mode == SettingsRepository.MODE_ALL_TIMES
+            val settings = (applicationContext as NanoBotApp).container.settings
+            settings.all.collect { map ->
+                val mode = map[SettingsRepository.KEY_ISLAND_MODE]
+                    ?: SettingsRepository.MODE_ALERT_ONLY
+                allTimes.value = mode == SettingsRepository.MODE_ALL_TIMES
+                // If the user switched the island off elsewhere, shut down.
+                if (map[SettingsRepository.KEY_ISLAND_ENABLED] == "false") {
+                    stopSelf()
+                }
+            }
         }
         addPill()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!IslandManager.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
+            ACTION_START -> {
+                // Just bring up the pill (clock in ALL_TIMES mode); no event.
+                expanded.value = allTimes.value
+            }
+
             ACTION_SHOW -> {
                 val kind = runCatching {
                     IslandManager.Kind.valueOf(intent.getStringExtra(EXTRA_KIND) ?: IslandManager.Kind.INFO.name)
@@ -165,7 +179,8 @@ class IslandService : Service() {
             )
         }
         pillView = view
-        runCatching { windowManager?.addView(view, params) }
+        val added = runCatching { windowManager?.addView(view, params) }.isSuccess
+        if (!added) stopSelf()
     }
 
     private fun statusBarHeightPx(): Int {
@@ -185,6 +200,7 @@ class IslandService : Service() {
     }
 
     companion object {
+        const val ACTION_START = "com.nanobot.island.action.START"
         const val ACTION_SHOW = "com.nanobot.island.action.SHOW"
         const val ACTION_STOP = "com.nanobot.island.action.STOP"
         const val EXTRA_KIND = "kind"
@@ -201,7 +217,7 @@ class IslandService : Service() {
             if (!isRunning) {
                 ContextCompat.startForegroundService(
                     context,
-                    Intent(context, IslandService::class.java).setAction(ACTION_SHOW)
+                    Intent(context, IslandService::class.java).setAction(ACTION_START)
                 )
             }
         }

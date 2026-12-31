@@ -24,11 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,12 +78,30 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
             nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
         } else {
             user = u
+            container.providers.ensureSeeded()
         }
     }
 
     val bots by container.bots.flowBots(user?.id ?: 0L).collectAsState(initial = emptyList())
     val chats by container.chats.conversationsFlow(user?.id ?: 0L)
         .collectAsState(initial = emptyList())
+
+    var searchQuery by remember { mutableStateOf("") }
+    val trimmedQuery = searchQuery.trim()
+    val shownBots = remember(bots, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) bots
+        else bots.filter {
+            it.name.contains(trimmedQuery, ignoreCase = true) ||
+                it.description.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+    val shownChats = remember(chats, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) chats
+        else chats.filter {
+            it.title.contains(trimmedQuery, ignoreCase = true) ||
+                it.lastMessage.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -128,6 +149,34 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
                 }
             }
 
+            // ------------------------------------------------------------ search
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                placeholder = { Text("Search bots & chats", color = NanoTextDim) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = NanoTextDim
+                    )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NanoPrimary,
+                    unfocusedBorderColor = NanoBorder,
+                    focusedTextColor = NanoText,
+                    unfocusedTextColor = NanoText,
+                    cursorColor = NanoPrimary,
+                    focusedContainerColor = NanoSurfaceHigh,
+                    unfocusedContainerColor = NanoSurfaceHigh
+                )
+            )
+
             // ------------------------------------------------------------ your bots
             Text(
                 text = "YOUR BOTS",
@@ -140,7 +189,7 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(bots, key = { it.id }) { bot ->
+                items(shownBots, key = { it.id }) { bot ->
                     BotCard(bot = bot, onClick = { nav.navigate(Routes.botEdit(bot.id)) })
                 }
                 item {
@@ -158,7 +207,7 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
                 color = NanoTextDim,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
-            if (chats.isEmpty()) {
+            if (shownChats.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -167,7 +216,11 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No chats yet — tap + to create your first bot.",
+                        text = if (chats.isEmpty()) {
+                            "No chats yet — tap + to create your first bot."
+                        } else {
+                            "No chats match \"$trimmedQuery\"."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = NanoTextDim
                     )
@@ -180,7 +233,7 @@ fun HomeScreen(container: AppContainer, nav: NavHostController) {
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(chats, key = { it.id }) { conv ->
+                    items(shownChats, key = { it.id }) { conv ->
                         ConversationCard(
                             conv = conv,
                             onClick = { nav.navigate(Routes.chat(conv.id)) }

@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VpnKey
@@ -60,6 +62,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import com.nanobot.AppContainer
+import com.nanobot.BuildConfig
 import com.nanobot.data.UserEntity
 import com.nanobot.data.repo.SettingsRepository
 import com.nanobot.island.IslandManager
@@ -296,6 +299,12 @@ fun SettingsScreen(container: AppContainer, nav: NavHostController) {
                     SettingsLibraryRow(Icons.Filled.Link, "Connections (GitHub / Gmail)") {
                         nav.navigate(Routes.CONNECTIONS)
                     }
+                    SettingsLibraryRow(Icons.Filled.BarChart, "Usage & costs") {
+                        nav.navigate(Routes.USAGE)
+                    }
+                    SettingsLibraryRow(Icons.Filled.Backup, "Backup & restore") {
+                        nav.navigate(Routes.BACKUP)
+                    }
                 }
             }
 
@@ -311,7 +320,7 @@ fun SettingsScreen(container: AppContainer, nav: NavHostController) {
             }
 
             Text(
-                "Nano Bot 1.0 — 100% on-device. No cloud.",
+                "Nano Bot ${BuildConfig.VERSION_NAME} — 100% on-device. No cloud.",
                 style = MaterialTheme.typography.bodySmall,
                 color = NanoTextDim,
                 textAlign = TextAlign.Center,
