@@ -156,7 +156,7 @@ class GeminiProvider(
 object LlmFactory {
     fun forKind(kind: String?): LlmProvider = when (kind) {
         "gemini" -> GeminiProvider()
-        "local", "openai", else -> OpenAiCompatibleProvider()
+        else -> OpenAiCompatibleProvider()
     }
 }
 
@@ -170,7 +170,7 @@ object ModelDefaults {
     fun baseUrlFor(kind: String, name: String): String? = when {
         kind == "gemini" -> null
         name.startsWith("openrouter:") -> "https://openrouter.ai/api/v1"
-        name.startsWith("groq:") -> name.substringAfter("groq:") .let { "https://api.groq.com/openai/v1" }
+        name.startsWith("groq:") -> "https://api.groq.com/openai/v1"
         name.startsWith("llama.cpp") -> "http://127.0.0.1:8080/v1"
         kind == "local" -> "http://127.0.0.1:8080/v1"
         else -> OpenAiCompatibleProvider.DEFAULT_BASE_URL
